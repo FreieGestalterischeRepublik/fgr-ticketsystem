@@ -327,6 +327,11 @@ class FGR_TS_Ticket {
      * dem globalen Theme-Absatzabstand (30px) riesige Lücken reißt.
      */
     public static function format_body( string $body ): string {
+        // Agenten-Nachrichten aus dem Editor sind mit <br> gespeichert.
+        // Für wpautop() in echte Zeilenumbrüche zurückwandeln: einmal Enter
+        // = neue Zeile, zweimal oder öfter = neuer Absatz.
+        $body = (string) preg_replace( '#[ \t]*<br\s*/?>[ \t]*\r?\n?#i', "\n", $body );
+        $body = str_replace( [ "\r\n", "\r" ], "\n", $body );
         $body = preg_replace( '/\n{3,}/', "\n\n", trim( $body ) );
         $html = wp_kses_post( wpautop( $body ) );
         // Manche (v.a. migrierte) Nachrichten haben bereits fertiges HTML

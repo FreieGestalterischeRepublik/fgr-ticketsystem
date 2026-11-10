@@ -456,7 +456,8 @@ class FGR_TS_Admin {
         ?>
         <script>
         (function() {
-            try { document.execCommand( 'defaultParagraphSeparator', false, 'br' ); } catch ( e ) {}
+            // Alle Browser gleich: jede Zeile ein <div> (der Server macht daraus <br>).
+            try { document.execCommand( 'defaultParagraphSeparator', false, 'div' ); } catch ( e ) {}
 
             document.querySelectorAll( '.fgr-ts-wysiwyg' ).forEach( function( wrap ) {
                 var editor = wrap.querySelector( '.fgr-ts-wysiwyg-editor' );
@@ -875,6 +876,19 @@ class FGR_TS_Admin {
      * diese drei plus Zeilenumbrüche erlauben, alles andere raus.
      */
     private function sanitize_rich_body( string $raw ): string {
+        // Der Editor (contenteditable) packt jede neue Zeile in ein <div>
+        // (Chrome/Safari) bzw. <p>, eine Leerzeile in <div><br></div>.
+        // wp_kses() würde die Blöcke ersatzlos entfernen und die Zeilen
+        // aneinanderkleben ("Viele GrüßeMarc") - deshalb vorher in <br>
+        // umwandeln: jeder Block = eine Zeile.
+        $raw = (string) preg_replace( '#<(div|p)\b[^>]*>\s*<br\s*/?>\s*</\1>#i', "\n", $raw );
+        $raw = (string) preg_replace( '#<(div|p)\b[^>]*>#i', "\n", $raw );
+        $raw = (string) preg_replace( '#</(div|p)>#i', '', $raw );
+        $raw = (string) preg_replace( '#<br\s*/?>#i', "\n", $raw );
+        $raw = str_replace( [ "\r\n", "\r" ], "\n", $raw );
+        $raw = trim( $raw );
+        $raw = str_replace( "\n", '<br>', $raw );
+
         return trim( wp_kses( $raw, [
             'strong' => [],
             'b'      => [],
