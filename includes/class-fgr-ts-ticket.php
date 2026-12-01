@@ -273,6 +273,7 @@ class FGR_TS_Ticket {
      * angezeigten Namen (bei mehreren Agenten alphabetisch nach dem ersten);
      * alles andere/leer sortiert wie bisher nach dem letzten Update.
      * $filters['order']: 'asc' oder 'desc' (Default).
+     * $filters['search']: Suchbegriff (Ticketnummer, Betreff, Kunde, Nachrichten).
      */
     public static function get_for_user( int $user_id, array $filters = [] ): array {
         global $wpdb;
@@ -296,6 +297,26 @@ class FGR_TS_Ticket {
         if ( ! empty( $filters['status_id'] ) ) {
             $where[]  = 't.status_id = %d';
             $params[] = (int) $filters['status_id'];
+        }
+
+        // Suche (Backend für Agenten): Ticketnummer, Betreff, Kunde (Name, E-Mail, Login)
+        // und Nachrichtentext inkl. interner Notizen. Mehrere Wörter = alle müssen vorkommen.
+        $search = trim( (string) ( $filters['search'] ?? '' ) );
+        if ( '' !== $search ) {
+            if ( preg_match( '/^#?(\d+)$/', $search, $m ) ) {
+                $where[]  = '( t.id = %d OR t.legacy_id = %d OR t.subject LIKE %s )';
+                $params[] = (int) $m[1];
+                $params[] = (int) $m[1];
+                $params[] = '%' . $wpdb->esc_like( $m[1] ) . '%';
+            } else {
+                foreach ( array_slice( preg_split( '/\s+/u', $search ), 0, 8 ) as $word ) {
+                    $like     = '%' . $wpdb->esc_like( $word ) . '%';
+                    $where[]  = '( t.subject LIKE %s'
+                              . ' OR t.customer_id IN (SELECT ID FROM ' . $wpdb->users . ' WHERE display_name LIKE %s OR user_email LIKE %s OR user_login LIKE %s)'
+                              . ' OR t.id IN (SELECT ticket_id FROM ' . self::table( 'threads' ) . " WHERE type IN ('message','note') AND body LIKE %s) )";
+                    array_push( $params, $like, $like, $like, $like, $like );
+                }
+            }
         }
 
         if ( 'customer' === ( $filters['orderby'] ?? '' ) ) {

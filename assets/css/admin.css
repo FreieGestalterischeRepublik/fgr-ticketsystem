@@ -289,3 +289,18 @@
 .fgr-ts-wysiwyg-hidden {
     display: none;
 }
+
+/* Suche in der Ticketliste (Backend) */
+.fgr-ts .fgr-ts-search {
+    float: right;
+    margin: 0 0 8px;
+}
+
+.fgr-ts .fgr-ts-search input[type="search"] {
+    width: 260px;
+}
+
+.fgr-ts .fgr-ts-search-info {
+    clear: both;
+    margin: 8px 0 0;
+}

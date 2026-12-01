@@ -112,6 +112,10 @@ class FGR_TS_Admin {
             $filters['orderby'] = $current_orderby;
             $filters['order']   = $current_order;
         }
+        $search = trim( sanitize_text_field( wp_unslash( $_GET['s'] ?? '' ) ) );
+        if ( '' !== $search ) {
+            $filters['search'] = $search;
+        }
 
         $tickets   = FGR_TS_Ticket::get_for_user( $user_id, $filters );
         $statuses  = $wpdb->get_results( 'SELECT * FROM ' . FGR_TS_Ticket::table( 'statuses' ) . ' ORDER BY sort_order', ARRAY_A );
@@ -130,18 +134,39 @@ class FGR_TS_Admin {
             <?php endif; ?>
 
             <ul class="subsubsub fgr-ts-filters">
-                <li><a href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::PAGE_SLUG ) ); ?>" class="<?php echo empty( $_GET['status'] ) ? 'current' : ''; ?>">Alle</a></li>
+                <li><a href="<?php echo esc_url( $this->list_url( [ 's' => $search ] ) ); ?>" class="<?php echo empty( $_GET['status'] ) ? 'current' : ''; ?>">Alle</a></li>
                 <?php foreach ( $statuses as $s ) : ?>
-                    | <li><a href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&status=' . $s['id'] ) ); ?>"
+                    | <li><a href="<?php echo esc_url( $this->list_url( [ 'status' => (int) $s['id'], 's' => $search ] ) ); ?>"
                         class="<?php echo ( isset( $_GET['status'] ) && (int) $_GET['status'] === (int) $s['id'] ) ? 'current' : ''; ?>"><?php echo esc_html( $s['name'] ); ?></a></li>
                 <?php endforeach; ?>
             </ul>
+
+            <form method="get" class="search-box fgr-ts-search" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+                <input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE_SLUG ); ?>">
+                <?php if ( ! empty( $_GET['status'] ) ) : ?>
+                    <input type="hidden" name="status" value="<?php echo (int) $_GET['status']; ?>">
+                <?php endif; ?>
+                <label class="screen-reader-text" for="fgr-ts-search-input">Tickets durchsuchen</label>
+                <input type="search" id="fgr-ts-search-input" name="s" value="<?php echo esc_attr( $search ); ?>" placeholder="Nummer, Betreff, Kunde, Text …">
+                <button type="submit" class="button">Tickets durchsuchen</button>
+            </form>
+
+            <?php if ( '' !== $search ) : ?>
+                <p class="fgr-ts-search-info">
+                    <?php echo count( $tickets ); ?> Ticket(s) für „<strong><?php echo esc_html( $search ); ?></strong>“
+                    <?php echo ! empty( $_GET['status'] ) ? ' mit dem gewählten Status' : ''; ?>
+                    · <a href="<?php echo esc_url( $this->list_url( [ 'status' => (int) ( $_GET['status'] ?? 0 ) ] ) ); ?>">Suche aufheben</a>
+                </p>
+            <?php endif; ?>
 
             <form id="fgr-ts-bulk-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                 <?php wp_nonce_field( 'fgr_ts_bulk', 'fgr_ts_bulk_nonce' ); ?>
                 <input type="hidden" name="action" value="fgr_ts_bulk">
                 <?php if ( ! empty( $_GET['status'] ) ) : ?>
                     <input type="hidden" name="return_status" value="<?php echo (int) $_GET['status']; ?>">
+                <?php endif; ?>
+                <?php if ( '' !== $search ) : ?>
+                    <input type="hidden" name="return_search" value="<?php echo esc_attr( $search ); ?>">
                 <?php endif; ?>
 
                 <div class="tablenav top">
@@ -170,7 +195,7 @@ class FGR_TS_Admin {
                     </thead>
                     <tbody>
                     <?php if ( ! $tickets ) : ?>
-                        <tr><td colspan="9">Keine Tickets gefunden.</td></tr>
+                        <tr><td colspan="9"><?php echo '' !== $search ? 'Keine Tickets zu dieser Suche gefunden.' : 'Keine Tickets gefunden.'; ?></td></tr>
                     <?php endif; ?>
                     <?php foreach ( $tickets as $t ) :
                         $customer    = get_userdata( (int) $t['customer_id'] );
@@ -862,6 +887,10 @@ class FGR_TS_Admin {
         if ( ! empty( $_POST['return_status'] ) ) {
             $redirect = add_query_arg( 'status', (int) $_POST['return_status'], $redirect );
         }
+        $return_search = trim( sanitize_text_field( wp_unslash( $_POST['return_search'] ?? '' ) ) );
+        if ( '' !== $return_search ) {
+            $redirect = add_query_arg( 's', rawurlencode( $return_search ), $redirect );
+        }
         $redirect = add_query_arg( 'bulk_done', $count, $redirect );
         wp_safe_redirect( $redirect );
         exit;
@@ -931,7 +960,8 @@ class FGR_TS_Admin {
         if ( ! empty( $_GET['status'] ) ) {
             $args['status'] = (int) $_GET['status'];
         }
-        $url = add_query_arg( $args, admin_url( 'admin.php?page=' . self::PAGE_SLUG ) );
+        $args['s'] = trim( sanitize_text_field( wp_unslash( $_GET['s'] ?? '' ) ) );
+        $url = $this->list_url( $args );
 
         $arrow = '';
         if ( $is_active ) {
@@ -944,6 +974,17 @@ class FGR_TS_Admin {
             esc_html( $label ),
             $arrow
         );
+    }
+
+    /** Adresse der Ticketliste; leere Parameter werden weggelassen, Suchbegriff wird kodiert. */
+    private function list_url( array $args = [] ): string {
+        $args = array_filter( $args, function ( $v ) {
+            return '' !== $v && 0 !== $v && null !== $v;
+        } );
+        if ( isset( $args['s'] ) ) {
+            $args['s'] = rawurlencode( (string) $args['s'] );
+        }
+        return add_query_arg( $args, admin_url( 'admin.php?page=' . self::PAGE_SLUG ) );
     }
 
     private function index_by_id( array $rows ): array {
