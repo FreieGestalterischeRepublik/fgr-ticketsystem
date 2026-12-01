@@ -174,6 +174,24 @@ class FGR_TS_Attachment {
         $wpdb->delete( FGR_TS_Ticket::table( 'attachments' ), [ 'ticket_id' => $ticket_id ] );
     }
 
+    /** Löscht die Anhänge einer einzelnen Nachricht – DB-Zeilen UND Dateien. */
+    public static function delete_for_thread( int $thread_id ): void {
+        global $wpdb;
+        $basedir = wp_get_upload_dir()['basedir'];
+        $rows    = $wpdb->get_results( $wpdb->prepare(
+            'SELECT file_path FROM ' . FGR_TS_Ticket::table( 'attachments' ) . ' WHERE thread_id = %d', $thread_id
+        ), ARRAY_A );
+
+        foreach ( $rows as $row ) {
+            $full_path = $basedir . $row['file_path'];
+            if ( is_file( $full_path ) ) {
+                @unlink( $full_path );
+            }
+        }
+
+        $wpdb->delete( FGR_TS_Ticket::table( 'attachments' ), [ 'thread_id' => $thread_id ] );
+    }
+
     public static function filter_upload_dir( array $dirs ): array {
         $sub = '/fgr-ticketsystem/' . current_time( 'Y' ) . '/' . current_time( 'm' );
         $dirs['path']   = $dirs['basedir'] . $sub;

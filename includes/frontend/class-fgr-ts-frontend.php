@@ -52,6 +52,7 @@ class FGR_TS_Frontend {
             // sonst sieht man CSS-Änderungen im Browser nicht sofort.
             $css_version = WP_DEBUG ? (string) filemtime( FGR_TS_DIR . 'assets/css/frontend.css' ) : FGR_TS_VERSION;
             wp_enqueue_style( 'fgr-ts-frontend', FGR_TS_URL . 'assets/css/frontend.css', [], $css_version );
+            wp_enqueue_script( 'fgr-ts-forms', FGR_TS_URL . 'assets/js/forms.js', [], FGR_TS_VERSION, true );
         }
     }
 
@@ -125,7 +126,7 @@ class FGR_TS_Frontend {
                 <p class="fgr-ts-error"><?php echo esc_html( wp_unslash( $_GET['error'] ) ); ?></p>
             <?php endif; ?>
 
-            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-form fgr-ts-register-form">
+            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-form fgr-ts-register-form" data-fgr-ts-once>
                 <?php wp_nonce_field( 'fgr_ts_register', 'fgr_ts_nonce' ); ?>
                 <input type="hidden" name="action" value="fgr_ts_register">
 
@@ -283,7 +284,7 @@ class FGR_TS_Frontend {
                 <p class="fgr-ts-error"><?php echo esc_html( wp_unslash( $_GET['error'] ) ); ?></p>
             <?php endif; ?>
 
-            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data" class="fgr-ts-form">
+            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data" class="fgr-ts-form" data-fgr-ts-once>
                 <?php wp_nonce_field( 'fgr_ts_create', 'fgr_ts_nonce' ); ?>
                 <input type="hidden" name="action" value="fgr_ts_create">
 
@@ -341,6 +342,13 @@ class FGR_TS_Frontend {
             exit;
         }
 
+        // Doppelt abgeschickt: zum schon angelegten Ticket statt ein zweites zu eröffnen.
+        $existing = FGR_TS_Ticket::find_recent_duplicate_ticket( $user_id, $subject );
+        if ( $existing ) {
+            wp_safe_redirect( $this->portal_url( [ 'ticket' => $existing ] ) );
+            exit;
+        }
+
         $ticket_id = FGR_TS_Ticket::create( $user_id, $subject, $body, $category_id, $_SERVER['REMOTE_ADDR'] ?? null, $priority_id );
 
         if ( ! empty( $_FILES['attachments'] ) ) {
@@ -391,7 +399,7 @@ class FGR_TS_Frontend {
                 <?php endforeach; ?>
             </form>
 
-            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data" class="fgr-ts-form">
+            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data" class="fgr-ts-form" data-fgr-ts-once>
                 <?php wp_nonce_field( 'fgr_ts_frontend_reply_' . $ticket_id, 'fgr_ts_nonce' ); ?>
                 <input type="hidden" name="action" value="fgr_ts_frontend_reply">
                 <input type="hidden" name="ticket_id" value="<?php echo (int) $ticket_id; ?>">
@@ -449,7 +457,8 @@ class FGR_TS_Frontend {
         $role = FGR_TS_Capabilities::is_agent( $user_id ) ? 'agent' : 'customer';
         $body = sanitize_textarea_field( wp_unslash( $_POST['body'] ?? '' ) );
 
-        if ( $body !== '' ) {
+        // Doppelt abgeschickt (Doppelklick, langsame Verbindung): nicht noch einmal anlegen.
+        if ( $body !== '' && ! FGR_TS_Ticket::find_recent_duplicate( $ticket_id, 'message', $user_id, $body ) ) {
             $thread_id = FGR_TS_Ticket::add_thread( $ticket_id, 'message', $user_id, $role, $body, $_SERVER['REMOTE_ADDR'] ?? null );
 
             if ( ! empty( $_FILES['attachments'] ) ) {

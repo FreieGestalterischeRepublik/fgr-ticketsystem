@@ -214,6 +214,48 @@ class FGR_TS_Ticket {
         }
     }
 
+    /**
+     * Gleiche Nachricht desselben Autors im selben Ticket in den letzten $seconds Sekunden?
+     * Schutz gegen doppeltes Absenden (Doppelklick, Neu laden). Gibt die Thread-ID oder 0 zurück.
+     */
+    public static function find_recent_duplicate( int $ticket_id, string $type, int $author_id, string $body, int $seconds = 120 ): int {
+        global $wpdb;
+        return (int) $wpdb->get_var( $wpdb->prepare(
+            'SELECT id FROM ' . self::table( 'threads' ) . ' WHERE ticket_id = %d AND type = %s AND author_id = %d AND body = %s AND date_created >= %s ORDER BY id DESC LIMIT 1',
+            $ticket_id, $type, $author_id, $body, wp_date( 'Y-m-d H:i:s', time() - $seconds )
+        ) );
+    }
+
+    /** Ticket desselben Kunden mit gleichem Betreff in den letzten $seconds Sekunden? Gibt die Ticket-ID oder 0 zurück. */
+    public static function find_recent_duplicate_ticket( int $customer_id, string $subject, int $seconds = 120 ): int {
+        global $wpdb;
+        return (int) $wpdb->get_var( $wpdb->prepare(
+            'SELECT id FROM ' . self::table( 'tickets' ) . ' WHERE customer_id = %d AND subject = %s AND date_created >= %s ORDER BY id DESC LIMIT 1',
+            $customer_id, $subject, wp_date( 'Y-m-d H:i:s', time() - $seconds )
+        ) );
+    }
+
+    /**
+     * Löscht eine einzelne Nachricht oder interne Notiz samt Anhängen und hinterlässt
+     * einen Verlaufseintrag. Verlaufseinträge selbst werden nicht gelöscht.
+     */
+    public static function delete_thread( int $thread_id, int $deleted_by ): bool {
+        global $wpdb;
+        $thread = self::get_thread( $thread_id );
+        if ( ! $thread || ! in_array( $thread['type'], [ 'message', 'note' ], true ) ) {
+            return false;
+        }
+        FGR_TS_Attachment::delete_for_thread( $thread_id );
+        $wpdb->delete( self::table( 'threads' ), [ 'id' => $thread_id ] );
+
+        $author = $thread['author_id'] ? get_userdata( (int) $thread['author_id'] ) : null;
+        $what   = 'note' === $thread['type'] ? 'Interne Notiz' : 'Nachricht';
+        $from   = $author ? ' von ' . $author->display_name : '';
+        $when   = mysql2date( 'd.m.Y H:i', $thread['date_created'] );
+        self::add_thread( (int) $thread['ticket_id'], 'log', $deleted_by, 'agent', "{$what}{$from} vom {$when} gelöscht", null, false );
+        return true;
+    }
+
     /** Löscht ein Ticket komplett (Threads, Agent-Zuweisungen, Anhänge inkl. Dateien). Nur Admin-Tier, siehe FGR_TS_Capabilities. */
     public static function delete( int $ticket_id ): void {
         global $wpdb;

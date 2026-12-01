@@ -22,6 +22,7 @@ class FGR_TS_Admin {
         add_action( 'admin_post_fgr_ts_update', [ $this, 'handle_update' ] );
         add_action( 'admin_post_fgr_ts_bulk', [ $this, 'handle_bulk' ] );
         add_action( 'admin_post_fgr_ts_edit_thread', [ $this, 'handle_edit_thread' ] );
+        add_action( 'admin_post_fgr_ts_delete_thread', [ $this, 'handle_delete_thread' ] );
         add_action( 'admin_post_fgr_ts_add_watcher', [ $this, 'handle_add_watcher' ] );
         add_action( 'admin_post_fgr_ts_remove_watcher', [ $this, 'handle_remove_watcher' ] );
         add_action( 'admin_init', [ $this, 'maybe_redirect_customer' ] );
@@ -70,6 +71,7 @@ class FGR_TS_Admin {
             return;
         }
         wp_enqueue_style( 'fgr-ts-admin', FGR_TS_URL . 'assets/css/admin.css', [], FGR_TS_VERSION );
+        wp_enqueue_script( 'fgr-ts-forms', FGR_TS_URL . 'assets/js/forms.js', [], FGR_TS_VERSION, true );
     }
 
     /**
@@ -268,6 +270,14 @@ class FGR_TS_Admin {
         $agents     = get_users( [ 'meta_key' => 'fgr_ts_is_agent', 'meta_value' => 1 ] );
         $attachments = $this->attachments_by_thread( $ticket_id );
         $is_admin_tier = FGR_TS_Capabilities::is_admin_tier( $user_id );
+        // Die erste Nachricht ist die Ticketbeschreibung – nicht einzeln löschbar (dafür Ticket löschen).
+        $first_message_id = 0;
+        foreach ( $threads as $th ) {
+            if ( 'message' === $th['type'] ) {
+                $first_message_id = (int) $th['id'];
+                break;
+            }
+        }
         ?>
         <div class="wrap fgr-ts">
             <p><a href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::PAGE_SLUG ) ); ?>">&larr; Zurück zur Übersicht</a></p>
@@ -400,6 +410,13 @@ class FGR_TS_Admin {
                 </div>
             <?php endif; ?>
 
+            <?php if ( isset( $_GET['duplicate'] ) ) : ?>
+                <div class="notice notice-warning is-dismissible"><p>Das war schon gespeichert (doppelt abgeschickt) und wurde nicht noch einmal angelegt.</p></div>
+            <?php endif; ?>
+            <?php if ( isset( $_GET['thread_deleted'] ) ) : ?>
+                <div class="notice notice-success is-dismissible"><p>Nachricht gelöscht. Eine bereits verschickte Benachrichtigung lässt sich nicht zurückholen.</p></div>
+            <?php endif; ?>
+
             <?php if ( isset( $_GET['opened'] ) && $customer ) : ?>
                 <div class="notice notice-success is-dismissible">
                     <p>
@@ -409,7 +426,7 @@ class FGR_TS_Admin {
                 </div>
             <?php endif; ?>
 
-            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-reply-form" enctype="multipart/form-data">
+            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-reply-form" enctype="multipart/form-data" data-fgr-ts-once>
                 <?php wp_nonce_field( 'fgr_ts_reply_' . $ticket_id, 'fgr_ts_nonce' ); ?>
                 <input type="hidden" name="action" value="fgr_ts_reply">
                 <input type="hidden" name="ticket_id" value="<?php echo (int) $ticket_id; ?>">
@@ -468,6 +485,15 @@ class FGR_TS_Admin {
                                     <button type="submit" class="button">Speichern</button>
                                 </form>
                             </details>
+                            <?php if ( (int) $th['id'] !== $first_message_id ) : ?>
+                                <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-delete-thread-form"
+                                    onsubmit="return confirm( <?php echo esc_attr( wp_json_encode( ( 'note' === $th['type'] ? 'Diese interne Notiz' : 'Diese Nachricht' ) . ' samt Anhängen endgültig löschen?' ) ); ?> );">
+                                    <?php wp_nonce_field( 'fgr_ts_delete_thread_' . $th['id'], 'fgr_ts_nonce' ); ?>
+                                    <input type="hidden" name="action" value="fgr_ts_delete_thread">
+                                    <input type="hidden" name="thread_id" value="<?php echo (int) $th['id']; ?>">
+                                    <button type="submit" class="button-link button-link-delete">Löschen</button>
+                                </form>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
@@ -544,7 +570,7 @@ class FGR_TS_Admin {
                 <div class="notice notice-error"><p><?php echo esc_html( $draft['error'] ); ?></p></div>
             <?php endif; ?>
 
-            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-reply-form" enctype="multipart/form-data">
+            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-reply-form" enctype="multipart/form-data" data-fgr-ts-once>
                 <?php wp_nonce_field( 'fgr_ts_create_for_customer', 'fgr_ts_nonce' ); ?>
                 <input type="hidden" name="action" value="fgr_ts_create_for_customer">
 
@@ -677,6 +703,13 @@ class FGR_TS_Admin {
             $customer_id = (int) $customer->ID;
         }
 
+        // Doppelt abgeschickt: zum schon eröffneten Ticket statt ein zweites (und eine zweite Mail).
+        $existing = $is_new_account ? 0 : FGR_TS_Ticket::find_recent_duplicate_ticket( (int) $customer_id, $input['subject'] );
+        if ( $existing ) {
+            wp_safe_redirect( admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&ticket=' . $existing . '&duplicate=1' ) );
+            exit;
+        }
+
         $ip        = $_SERVER['REMOTE_ADDR'] ?? null;
         $ticket_id = FGR_TS_Ticket::create_for_customer( $user_id, (int) $customer_id, $input['subject'], $input['body'], $input['category_id'], $input['priority_id'], $ip, $is_new_account );
         if ( ! $ticket_id ) {
@@ -718,6 +751,13 @@ class FGR_TS_Admin {
         $is_note = ! empty( $_POST['is_note'] );
         $errors  = [];
 
+        $redirect = admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&ticket=' . $ticket_id );
+        // Doppelt abgeschickt (Doppelklick, langsame Verbindung): nicht noch einmal anlegen und benachrichtigen.
+        if ( $body !== '' && FGR_TS_Ticket::find_recent_duplicate( $ticket_id, $is_note ? 'note' : 'message', $user_id, $body ) ) {
+            wp_safe_redirect( add_query_arg( 'duplicate', 1, $redirect ) );
+            exit;
+        }
+
         if ( $body !== '' ) {
             $thread_id = FGR_TS_Ticket::add_thread( $ticket_id, $is_note ? 'note' : 'message', $user_id, 'agent', $body, $_SERVER['REMOTE_ADDR'] ?? null );
 
@@ -726,7 +766,6 @@ class FGR_TS_Admin {
             }
         }
 
-        $redirect = admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&ticket=' . $ticket_id );
         if ( $errors ) {
             $redirect = add_query_arg( 'upload_errors', rawurlencode( implode( '||', $errors ) ), $redirect );
         }
@@ -843,6 +882,33 @@ class FGR_TS_Admin {
         }
 
         wp_safe_redirect( admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&ticket=' . $ticket['id'] ) );
+        exit;
+    }
+
+    /**
+     * Einzelne Nachricht oder interne Notiz löschen (z. B. doppelt abgeschickt) – nur Admin-Tier.
+     * Anhänge der Nachricht werden mitgelöscht, im Verlauf bleibt ein Eintrag stehen.
+     */
+    public function handle_delete_thread(): void {
+        $user_id   = $this->require_agent();
+        $thread_id = (int) ( $_POST['thread_id'] ?? 0 );
+        check_admin_referer( 'fgr_ts_delete_thread_' . $thread_id, 'fgr_ts_nonce' );
+
+        if ( ! FGR_TS_Capabilities::is_admin_tier( $user_id ) ) {
+            wp_die( 'Keine Berechtigung.' );
+        }
+
+        $thread = FGR_TS_Ticket::get_thread( $thread_id );
+        $ticket = $thread ? FGR_TS_Ticket::get( (int) $thread['ticket_id'] ) : null;
+        if ( ! $thread || ! $ticket ) {
+            wp_die( 'Nachricht nicht gefunden.' );
+        }
+
+        $redirect = admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&ticket=' . $ticket['id'] );
+        if ( FGR_TS_Ticket::delete_thread( $thread_id, $user_id ) ) {
+            $redirect = add_query_arg( 'thread_deleted', 1, $redirect );
+        }
+        wp_safe_redirect( $redirect );
         exit;
     }
 

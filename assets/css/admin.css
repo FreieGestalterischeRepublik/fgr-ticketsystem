@@ -304,3 +304,34 @@
     clear: both;
     margin: 8px 0 0;
 }
+
+/* Gewählte Anhänge mit „entfernen“ (assets/js/forms.js) */
+.fgr-ts-file-list {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fgr-ts-file-list li {
+    margin: 2px 0;
+}
+
+.fgr-ts-file-remove,
+.fgr-ts-file-clear {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #b32d2e;
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+/* Einzelne Nachricht löschen (nur Admin-Agenten) */
+.fgr-ts-delete-thread-form {
+    margin-top: 6px;
+}
+
+.fgr-ts-delete-thread-form .button-link-delete {
+    font-size: 12px;
+}

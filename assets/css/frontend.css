@@ -542,3 +542,27 @@ body.page-id-462 .col-lg-9.col-xl-6 {
     font-weight: 700 !important;
     text-decoration: underline !important;
 }
+
+/* Gewählte Anhänge mit „entfernen“ (assets/js/forms.js) */
+.fgr-ts-portal .fgr-ts-file-list {
+    margin: 6px 0 12px;
+    padding: 0;
+    list-style: none;
+}
+
+.fgr-ts-portal .fgr-ts-file-list li {
+    margin: 2px 0;
+    font-size: 14px;
+}
+
+.fgr-ts-portal .fgr-ts-file-remove,
+.fgr-ts-portal .fgr-ts-file-clear {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 13px;
+    opacity: .75;
+}
