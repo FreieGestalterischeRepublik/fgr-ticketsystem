@@ -477,11 +477,24 @@ class FGR_TS_Admin {
                         <?php if ( $is_admin_tier ) : ?>
                             <details class="fgr-ts-edit-toggle">
                                 <summary>Bearbeiten</summary>
-                                <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-edit-form">
+                                <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-edit-form" enctype="multipart/form-data" data-fgr-ts-once>
                                     <?php wp_nonce_field( 'fgr_ts_edit_thread_' . $th['id'], 'fgr_ts_nonce' ); ?>
                                     <input type="hidden" name="action" value="fgr_ts_edit_thread">
                                     <input type="hidden" name="thread_id" value="<?php echo (int) $th['id']; ?>">
                                     <?php echo $this->wysiwyg_field( $th['body'], 90 ); ?>
+                                    <div class="fgr-ts-edit-attachments">
+                                        <?php if ( ! empty( $attachments[ $th['id'] ] ) ) : ?>
+                                            <p class="fgr-ts-edit-attachments-title">Vorhandene Anhänge – zum Entfernen anhaken:</p>
+                                            <ul>
+                                                <?php foreach ( $attachments[ $th['id'] ] as $att ) : ?>
+                                                    <li><label><input type="checkbox" name="remove_attachments[]" value="<?php echo (int) $att['id']; ?>"> <?php echo esc_html( $att['file_name'] ); ?></label></li>
+                                                <?php endforeach; ?>
+                                            </ul>
+                                        <?php endif; ?>
+                                        <label>Anhänge hinzufügen (max. 20 MB pro Datei)<br>
+                                            <input type="file" name="attachments[]" multiple>
+                                        </label>
+                                    </div>
                                     <button type="submit" class="button">Speichern</button>
                                 </form>
                             </details>
@@ -860,7 +873,7 @@ class FGR_TS_Admin {
         exit;
     }
 
-    /** Nachträgliches Bearbeiten einer Nachricht/Notiz - nur Admin-Tier. */
+    /** Nachträgliches Bearbeiten einer Nachricht/Notiz (Text und Anhänge) - nur Admin-Tier. */
     public function handle_edit_thread(): void {
         $user_id   = $this->require_agent();
         $thread_id = (int) ( $_POST['thread_id'] ?? 0 );
@@ -876,12 +889,43 @@ class FGR_TS_Admin {
             wp_die( 'Nachricht nicht gefunden.' );
         }
 
+        // Text nur speichern (und „bearbeitet“ protokollieren), wenn er sich wirklich geändert hat –
+        // sonst stünde bei reinen Anhang-Änderungen fälschlich „Nachricht bearbeitet“ im Verlauf.
         $body = $this->sanitize_rich_body( wp_unslash( $_POST['body'] ?? '' ) );
-        if ( '' !== $body ) {
+        if ( '' !== $body && $body !== $thread['body'] && $body !== $this->sanitize_rich_body( $thread['body'] ) ) {
             FGR_TS_Ticket::update_thread_body( $thread_id, $body, $user_id );
         }
 
-        wp_safe_redirect( admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&ticket=' . $ticket['id'] ) );
+        // Anhänge entfernen – nur solche, die wirklich zu dieser Nachricht gehören.
+        $removed = [];
+        foreach ( array_map( 'intval', (array) ( $_POST['remove_attachments'] ?? [] ) ) as $attachment_id ) {
+            $name = FGR_TS_Attachment::delete_one( $attachment_id, $thread_id );
+            if ( null !== $name ) {
+                $removed[] = $name;
+            }
+        }
+
+        // Anhänge hinzufügen
+        $errors = [];
+        $added  = [];
+        if ( ! empty( $_FILES['attachments'] ) ) {
+            $before = wp_list_pluck( FGR_TS_Attachment::for_thread( $thread_id ), 'file_name', 'id' );
+            $errors = FGR_TS_Attachment::handle_uploads( $_FILES['attachments'], (int) $ticket['id'], $thread_id, $user_id );
+            $added  = array_values( array_diff_key( wp_list_pluck( FGR_TS_Attachment::for_thread( $thread_id ), 'file_name', 'id' ), $before ) );
+        }
+
+        if ( $added ) {
+            FGR_TS_Ticket::add_thread( (int) $ticket['id'], 'log', $user_id, 'agent', 'Anhang hinzugefügt: ' . implode( ', ', $added ), null, false );
+        }
+        if ( $removed ) {
+            FGR_TS_Ticket::add_thread( (int) $ticket['id'], 'log', $user_id, 'agent', 'Anhang entfernt: ' . implode( ', ', $removed ), null, false );
+        }
+
+        $redirect = admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&ticket=' . $ticket['id'] );
+        if ( $errors ) {
+            $redirect = add_query_arg( 'upload_errors', rawurlencode( implode( '||', $errors ) ), $redirect );
+        }
+        wp_safe_redirect( $redirect );
         exit;
     }
 

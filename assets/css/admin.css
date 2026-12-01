@@ -335,3 +335,17 @@
 .fgr-ts-delete-thread-form .button-link-delete {
     font-size: 12px;
 }
+
+/* Anhänge im Bearbeiten-Formular */
+.fgr-ts-edit-attachments {
+    margin: 10px 0;
+    font-size: 13px;
+}
+
+.fgr-ts-edit-attachments ul {
+    margin: 4px 0 10px;
+}
+
+.fgr-ts-edit-attachments-title {
+    margin: 0;
+}

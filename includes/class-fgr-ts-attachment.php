@@ -174,6 +174,34 @@ class FGR_TS_Attachment {
         $wpdb->delete( FGR_TS_Ticket::table( 'attachments' ), [ 'ticket_id' => $ticket_id ] );
     }
 
+    /** Anhänge einer Nachricht (DB-Zeilen). */
+    public static function for_thread( int $thread_id ): array {
+        global $wpdb;
+        return $wpdb->get_results( $wpdb->prepare(
+            'SELECT * FROM ' . FGR_TS_Ticket::table( 'attachments' ) . ' WHERE thread_id = %d ORDER BY id', $thread_id
+        ), ARRAY_A );
+    }
+
+    /**
+     * Löscht einen einzelnen Anhang (DB-Zeile und Datei), aber nur, wenn er zu $thread_id gehört.
+     * Gibt den Dateinamen zurück oder null, wenn nichts gelöscht wurde.
+     */
+    public static function delete_one( int $attachment_id, int $thread_id ): ?string {
+        global $wpdb;
+        $row = $wpdb->get_row( $wpdb->prepare(
+            'SELECT * FROM ' . FGR_TS_Ticket::table( 'attachments' ) . ' WHERE id = %d AND thread_id = %d', $attachment_id, $thread_id
+        ), ARRAY_A );
+        if ( ! $row ) {
+            return null;
+        }
+        $full_path = wp_get_upload_dir()['basedir'] . $row['file_path'];
+        if ( is_file( $full_path ) ) {
+            @unlink( $full_path );
+        }
+        $wpdb->delete( FGR_TS_Ticket::table( 'attachments' ), [ 'id' => $attachment_id ] );
+        return (string) $row['file_name'];
+    }
+
     /** Löscht die Anhänge einer einzelnen Nachricht – DB-Zeilen UND Dateien. */
     public static function delete_for_thread( int $thread_id ): void {
         global $wpdb;
