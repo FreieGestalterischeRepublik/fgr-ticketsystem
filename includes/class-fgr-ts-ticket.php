@@ -317,6 +317,27 @@ class FGR_TS_Ticket {
      * $filters['order']: 'asc' oder 'desc' (Default).
      * $filters['search']: Suchbegriff (Ticketnummer, Betreff, Kunde, Nachrichten).
      */
+    /**
+     * Anzahl der Tickets, die auf eine Antwort von uns warten: neue Tickets
+     * (Status "offen") und Kundenantworten ("Warten auf FGR-Antwort").
+     * Gleiche Sichtbarkeit wie in der Ticketliste (Admin-Stufe alle,
+     * sonst nur zugewiesene). Für die Zahl am Menüpunkt "Tickets".
+     */
+    public static function count_awaiting_reply( int $user_id ): int {
+        global $wpdb;
+        if ( ! FGR_TS_Capabilities::is_agent( $user_id ) ) {
+            return 0;
+        }
+
+        $sql = 'SELECT COUNT(*) FROM ' . self::table( 'tickets' ) . ' t'
+             . ' JOIN ' . self::table( 'statuses' ) . ' s ON s.id = t.status_id'
+             . " WHERE s.is_closed = 0 AND s.name IN ('offen', 'Warten auf FGR-Antwort')";
+        if ( ! FGR_TS_Capabilities::is_admin_tier( $user_id ) ) {
+            $sql = $wpdb->prepare( $sql . ' AND t.id IN (SELECT ticket_id FROM ' . self::table( 'ticket_agents' ) . ' WHERE agent_id = %d)', $user_id );
+        }
+        return (int) $wpdb->get_var( $sql );
+    }
+
     public static function get_for_user( int $user_id, array $filters = [] ): array {
         global $wpdb;
         $where    = [ '1=1' ];

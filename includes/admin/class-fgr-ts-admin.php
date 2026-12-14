@@ -51,9 +51,21 @@ class FGR_TS_Admin {
         // Eigener Menüpunkt auf oberster Ebene (nicht unter "FGR Plugins"),
         // da die Ticketliste ein tägliches Arbeitswerkzeug für Agenten ist,
         // keine gelegentlich aufgerufene Einstellungsseite.
+        // Zahl der Tickets, die auf unsere Antwort warten, als Kreis am
+        // Menüpunkt - wie bei Kommentaren oder anstehenden Plugin-Updates.
+        $menu_title = 'Tickets';
+        $waiting    = FGR_TS_Ticket::count_awaiting_reply( get_current_user_id() );
+        if ( $waiting > 0 ) {
+            $menu_title .= sprintf(
+                ' <span class="awaiting-mod count-%1$d"><span class="pending-count" aria-hidden="true">%1$d</span><span class="screen-reader-text">%2$s</span></span>',
+                $waiting,
+                esc_html( sprintf( _n( '%d Ticket wartet auf Antwort', '%d Tickets warten auf Antwort', $waiting ), $waiting ) )
+            );
+        }
+
         add_menu_page(
             'Tickets',
-            'Tickets',
+            $menu_title,
             'read', // Sichtbarkeit wird im Render selbst per is_agent() geprüft, siehe FGR_MS_Settings als Vorbild
             self::PAGE_SLUG,
             [ $this, 'render' ],
@@ -62,6 +74,9 @@ class FGR_TS_Admin {
         );
 
         if ( FGR_TS_Capabilities::is_agent( get_current_user_id() ) ) {
+            // Erster Unterpunkt ausdrücklich ohne Zahl, sonst übernimmt
+            // WordPress den Menütitel samt Kreis auch für den Unterpunkt.
+            add_submenu_page( self::PAGE_SLUG, 'Tickets', 'Tickets', 'read', self::PAGE_SLUG, [ $this, 'render' ] );
             add_submenu_page( self::PAGE_SLUG, 'Neues Ticket', 'Neues Ticket', 'read', self::NEW_PAGE_SLUG, [ $this, 'render_new' ] );
         }
     }
