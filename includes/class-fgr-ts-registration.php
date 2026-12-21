@@ -101,6 +101,17 @@ class FGR_TS_Registration {
         ] );
     }
 
+    /**
+     * wp_delete_user() liegt in wp-admin/includes und ist weder im Frontend
+     * noch in wp-cron.php geladen - ohne das require bricht der Aufruf mit
+     * einem Fatal Error ab (bis 1.11.0 wurden deshalb unbestätigte Konten
+     * nie gelöscht).
+     */
+    private static function delete_account( int $user_id ): void {
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+        wp_delete_user( $user_id );
+    }
+
     public static function is_pending( int $user_id ): bool {
         return (bool) get_user_meta( $user_id, self::META_PENDING, true );
     }
@@ -133,7 +144,7 @@ class FGR_TS_Registration {
         $expires = (int) get_user_meta( $user->ID, self::META_EXPIRES, true );
         if ( $expires < time() ) {
             // Abgelaufen - Aufräum-Cron hätte es sowieso bald gelöscht.
-            wp_delete_user( $user->ID );
+            self::delete_account( $user->ID );
             wp_safe_redirect( add_query_arg( 'confirm_error', 'expired', $base_url ) );
             exit;
         }
@@ -166,7 +177,7 @@ class FGR_TS_Registration {
         foreach ( $users as $user ) {
             $expires = (int) get_user_meta( $user->ID, self::META_EXPIRES, true );
             if ( $expires && $expires < time() ) {
-                wp_delete_user( $user->ID );
+                self::delete_account( $user->ID );
             }
         }
     }

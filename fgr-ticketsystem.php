@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  FGR Ticketsystem
  * Description:  Eigenes Support-Ticketsystem für die Freie Gestalterische Republik. Werbefrei.
- * Version:      1.11.0
+ * Version:      1.11.1
  * Author:       Freie Gestalterische Republik
  * Author URI:   https://fgr.design
  * License:      GPL-2.0-or-later
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FGR_TS_VERSION', '1.11.0' );
+define( 'FGR_TS_VERSION', '1.11.1' );
 define( 'FGR_TS_DIR',     plugin_dir_path( __FILE__ ) );
 define( 'FGR_TS_URL',     plugin_dir_url( __FILE__ ) );
 define( 'FGR_TS_DB_VERSION', '4' ); // bei Schema-Änderungen hochzählen, löst dbDelta erneut aus
@@ -42,6 +42,7 @@ require_once FGR_TS_DIR . 'includes/class-fgr-ts-notifications.php';
 require_once FGR_TS_DIR . 'includes/class-fgr-ts-mail-parser.php';
 require_once FGR_TS_DIR . 'includes/class-fgr-ts-mail.php';
 require_once FGR_TS_DIR . 'includes/class-fgr-ts-attachment.php';
+require_once FGR_TS_DIR . 'includes/class-fgr-ts-botcheck.php';
 require_once FGR_TS_DIR . 'includes/class-fgr-ts-registration.php';
 require_once FGR_TS_DIR . 'includes/admin/class-fgr-ts-admin.php';
 require_once FGR_TS_DIR . 'includes/admin/class-fgr-ts-mail-settings.php';

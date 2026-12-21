@@ -129,6 +129,7 @@ class FGR_TS_Frontend {
             <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fgr-ts-form fgr-ts-register-form" data-fgr-ts-once>
                 <?php wp_nonce_field( 'fgr_ts_register', 'fgr_ts_nonce' ); ?>
                 <input type="hidden" name="action" value="fgr_ts_register">
+                <?php echo FGR_TS_Botcheck::fields(); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 
                 <label for="fgr-ts-reg-name">Name</label>
                 <input type="text" id="fgr-ts-reg-name" name="name" required value="<?php echo esc_attr( wp_unslash( $_GET['name'] ?? '' ) ); ?>">
@@ -173,6 +174,15 @@ class FGR_TS_Frontend {
             $error = 'Das Passwort muss mindestens 12 Zeichen lang sein.';
         } elseif ( ! $consent ) {
             $error = 'Bitte der Datenschutzerklärung zustimmen.';
+        } else {
+            $rule = FGR_TS_Botcheck::check( wp_unslash( $_POST ), $name, (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ?? '' ) );
+            if ( 'gibberish' === $rule ) {
+                $error = 'Bitte gib deinen Vor- und Nachnamen ein.';
+            } elseif ( '' !== $rule ) {
+                $error = 'Die Registrierung konnte nicht abgeschlossen werden. Bitte warte einen Moment und versuche es noch einmal.';
+            } elseif ( ! FGR_TS_Botcheck::allow_ip( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ) ) {
+                $error = 'Von deinem Anschluss wurden gerade schon mehrere Konten angelegt. Bitte versuche es später noch einmal.';
+            }
         }
 
         if ( $error ) {
