@@ -3,7 +3,9 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Bot-Schutz für die Kunden-Selbstregistrierung. Bewusst eigenständig, damit
- * er auch ohne FGR Antispam greift (gleiche Muster wie dort).
+ * er auch ohne FGR Antispam greift (gleiche Muster wie dort). Ist FGR
+ * Antispam ab 1.10.0 aktiv, kommen dessen Prüfung auf Wegwerf-Adressen und
+ * dessen Protokoll dazu (siehe antispam() und passed()).
  *
  * Anlass (Dezember 2026): Bots mit echtem Browser legten täglich Konten an -
  * Formular ca. 1 Sekunde nach dem Laden abgeschickt, Browserkennung mit
@@ -89,6 +91,30 @@ class FGR_TS_Botcheck {
         $times[] = time();
         set_transient( $key, $times, HOUR_IN_SECONDS );
         return true;
+    }
+
+    /** Gibt das Ergebnis an FGR Antispam weiter (Protokoll, Wegwerf-Adressen). Ohne das Plugin bleibt $rule unverändert. */
+    public static function antispam( string $email, string $rule, array $raw ): string {
+        if ( ! is_callable( [ 'FGR_AS_Woo', 'check_ticket_registration' ] ) ) {
+            return $rule;
+        }
+        return FGR_AS_Woo::check_ticket_registration( $email, $rule, self::seconds( $raw ) );
+    }
+
+    /** Angelegtes Konto im Protokoll von FGR Antispam vermerken (nur wenn dort eingeschaltet). */
+    public static function passed( string $email, array $raw ): void {
+        if ( is_callable( [ 'FGR_AS_Woo', 'log_ticket_registration' ] ) ) {
+            FGR_AS_Woo::log_ticket_registration( $email, 'passed', self::seconds( $raw ) );
+        }
+    }
+
+    /** Sekunden zwischen Laden und Absenden, null ohne gültigen Zeitstempel. */
+    private static function seconds( array $raw ): ?int {
+        $t = self::field( $raw, self::F_TIME );
+        if ( ! ctype_digit( $t ) || ! hash_equals( self::sign( (int) $t ), self::field( $raw, self::F_SIG ) ) ) {
+            return null;
+        }
+        return max( 0, time() - (int) $t );
     }
 
     private static function field( array $raw, string $key ): string {

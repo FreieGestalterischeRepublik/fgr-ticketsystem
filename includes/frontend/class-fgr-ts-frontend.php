@@ -175,13 +175,20 @@ class FGR_TS_Frontend {
         } elseif ( ! $consent ) {
             $error = 'Bitte der Datenschutzerklärung zustimmen.';
         } else {
-            $rule = FGR_TS_Botcheck::check( wp_unslash( $_POST ), $name, (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ?? '' ) );
+            $raw  = wp_unslash( $_POST );
+            $rule = FGR_TS_Botcheck::check( $raw, $name, (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ?? '' ) );
+            if ( '' === $rule && ! FGR_TS_Botcheck::allow_ip( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ) ) {
+                $rule = 'rate_limit';
+            }
+            $rule = FGR_TS_Botcheck::antispam( $email, $rule, $raw );
             if ( 'gibberish' === $rule ) {
                 $error = 'Bitte gib deinen Vor- und Nachnamen ein.';
+            } elseif ( 'disposable' === $rule ) {
+                $error = 'Bitte verwende eine dauerhafte E-Mail-Adresse, keine Wegwerf-Adresse.';
+            } elseif ( 'rate_limit' === $rule ) {
+                $error = 'Von deinem Anschluss wurden gerade schon mehrere Konten angelegt. Bitte versuche es später noch einmal.';
             } elseif ( '' !== $rule ) {
                 $error = 'Die Registrierung konnte nicht abgeschlossen werden. Bitte warte einen Moment und versuche es noch einmal.';
-            } elseif ( ! FGR_TS_Botcheck::allow_ip( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ) ) {
-                $error = 'Von deinem Anschluss wurden gerade schon mehrere Konten angelegt. Bitte versuche es später noch einmal.';
             }
         }
 
@@ -220,6 +227,7 @@ class FGR_TS_Frontend {
         // Double-Opt-in: Konto ist erstmal gesperrt, bis der Link in der
         // Bestätigungs-Mail angeklickt wurde (siehe FGR_TS_Registration).
         FGR_TS_Registration::register_pending( $user_id );
+        FGR_TS_Botcheck::passed( $email, wp_unslash( $_POST ) );
 
         wp_safe_redirect( $this->portal_url( [ 'view' => 'check-email' ] ) );
         exit;
